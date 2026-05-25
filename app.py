@@ -15,6 +15,7 @@ from src.mutation_detector import detect_mutations
 from src.protein_translation import translate_rna_codons
 from src.transcription import dna_to_rna
 from src.translation import rna_to_protein
+from src.helix_3d import show_helix_in_streamlit
 from src.visualizer import (
     alignment_html,
     classify_protein_effects,
@@ -191,6 +192,7 @@ with st.sidebar:
     allow_n = st.checkbox("Allow 'N' base", value=False)
     stop_at_stop_codon = st.checkbox("Stop translation at first stop codon", value=False)
     classroom_mode = st.checkbox("Classroom mode (simple explanations)", value=True)
+    helix_3d_mode = st.checkbox("3D DNA helix visualization", value=True)
 
     if st.button("Load sample data"):
         sample_healthy, sample_mutated = load_sample_sequences()
@@ -275,6 +277,7 @@ if st.button("Analyze Sequences", type="primary"):
 
         st.session_state["analysis_result"] = result
         st.session_state["mutation_counts"] = counts
+        st.session_state["mutations"] = mutations
         st.session_state["mutation_df"] = mutation_df
         st.session_state["codon_df"] = codon_df
         st.session_state["codon_effect_df"] = codon_effect_df
@@ -283,6 +286,7 @@ if st.button("Analyze Sequences", type="primary"):
         st.session_state["report_text"] = report_text
         st.session_state["report_pdf"] = report_pdf
         st.session_state["classroom_mode"] = classroom_mode
+        st.session_state["helix_3d_mode"] = helix_3d_mode
 
     except Exception as exc:
         st.error(f"Error: {exc}")
@@ -291,6 +295,7 @@ if st.button("Analyze Sequences", type="primary"):
 if "analysis_result" in st.session_state:
     result = st.session_state["analysis_result"]
     counts = st.session_state["mutation_counts"]
+    mutations = st.session_state.get("mutations", [])
     mutation_df = st.session_state["mutation_df"]
     codon_df = st.session_state["codon_df"]
     codon_effect_df = st.session_state["codon_effect_df"]
@@ -299,6 +304,7 @@ if "analysis_result" in st.session_state:
     report_text = st.session_state["report_text"]
     report_pdf = st.session_state["report_pdf"]
     classroom_mode = st.session_state.get("classroom_mode", True)
+    helix_3d_mode = st.session_state.get("helix_3d_mode", True)
 
     st.success("Analysis complete")
 
@@ -321,6 +327,34 @@ if "analysis_result" in st.session_state:
             st.code(result.mutated_rna)
             st.markdown("**Mutated Protein**")
             st.code(result.mutated_protein)
+
+    with st.expander("3D DNA double helix", expanded=True):
+        max_bases = 80
+        healthy_view = result.healthy_dna[:max_bases]
+        mutated_view = result.mutated_dna[:max_bases]
+
+        mutation_markers = []
+        for m in mutations:
+            if m.healthy_position is not None and m.healthy_base and m.mutated_base:
+                if 0 <= m.healthy_position < len(mutated_view):
+                    mutation_markers.append((m.healthy_position, m.healthy_base, m.mutated_base))
+
+        # Render one 3D chart at a time in tabs for better Streamlit Cloud/WebGL reliability.
+        t1, t2 = st.tabs(["Healthy DNA", "Mutated DNA"])
+        with t1:
+            show_helix_in_streamlit(
+                healthy_view,
+                title=f"Healthy DNA (first {len(healthy_view)} bases)",
+                mutations=None,
+                use_3d=helix_3d_mode and len(healthy_view) <= 100,
+            )
+        with t2:
+            show_helix_in_streamlit(
+                mutated_view,
+                title=f"Mutated DNA (first {len(mutated_view)} bases)",
+                mutations=mutation_markers,
+                use_3d=helix_3d_mode and len(mutated_view) <= 100,
+            )
 
     with st.expander("Codon-by-codon protein differences", expanded=True):
         st.dataframe(codon_effect_df, use_container_width=True)
